@@ -16,6 +16,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -43,6 +45,9 @@ public final class WorldMapImages {
         }
     };
 
+    /** Pictures being made right now, so the same area asked for twice at once is only made once. */
+    private final Map<String, CompletableFuture<byte[]>> building = new ConcurrentHashMap<>();
+
     /**
      * PNG of chunks cx0..cx1, cz0..cz1 (inclusive) of a world, or null if the world doesn't exist or
      * has no map. North (smaller Z) is up, like the heatmap.
@@ -52,12 +57,44 @@ public final class WorldMapImages {
             throw new IllegalArgumentException("Area too large (at most " + MAX_CHUNKS + " chunks per side)");
         }
         String key = worldName + ":" + cx0 + "," + cz0 + "," + cx1 + "," + cz1;
-        synchronized (cache) {
-            Entry e = cache.get(key);
-            if (e != null && System.currentTimeMillis() - e.time() < CACHE_MS) {
-                return e.png();
+        byte[] ready = cached(key);
+        if (ready != null) {
+            return ready;
+        }
+        CompletableFuture<byte[]> mine = new CompletableFuture<>();
+        CompletableFuture<byte[]> other = building.putIfAbsent(key, mine);
+        if (other != null) {
+            try {
+                return other.join(); // ends with the other request, which waits at most the deadline below
+            } catch (CompletionException e) {
+                // The same error the request that made the picture got.
+                if (e.getCause() instanceof RuntimeException failed) {
+                    throw failed;
+                }
+                throw new IOException(e.getCause());
             }
         }
+        try {
+            ready = cached(key); // finished by another request since the first look
+            byte[] png = ready != null ? ready : build(key, worldName, cx0, cz0, cx1, cz1);
+            mine.complete(png);
+            return png;
+        } catch (Throwable t) {
+            mine.completeExceptionally(t); // or the requests waiting on this one would wait for ever
+            throw t;
+        } finally {
+            building.remove(key, mine);
+        }
+    }
+
+    private byte[] cached(String key) {
+        synchronized (cache) {
+            Entry e = cache.get(key);
+            return e != null && System.currentTimeMillis() - e.time() < CACHE_MS ? e.png() : null;
+        }
+    }
+
+    private byte[] build(String key, String worldName, int cx0, int cz0, int cx1, int cz1) throws IOException {
         World world = Universe.get().getWorld(worldName);
         if (world == null || world.getWorldMapManager() == null) {
             return null;

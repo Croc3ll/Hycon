@@ -125,6 +125,17 @@ public final class Reports {
         return out;
     }
 
+    /** How many reports are open, for the count in the panel's header. */
+    public synchronized int openCount() {
+        int n = 0;
+        for (Report r : reports) {
+            if (r.status() == Status.OPEN) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     public synchronized List<Report> all() {
         return List.copyOf(reports);
     }

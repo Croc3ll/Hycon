@@ -191,6 +191,17 @@ public final class BugReports {
         return out;
     }
 
+    /** How many bug reports are open, for the count in the panel's header. */
+    public synchronized int openCount() {
+        int n = 0;
+        for (Bug b : bugs) {
+            if (b.status() == Status.OPEN) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     public static Json write(Json j, Bug b) {
         return j.field("id", b.id()).field("time", b.time()).field("reporter", b.reporter().toString())
                 .field("reporterName", b.reporterName()).field("text", b.text()).field("where", b.where())

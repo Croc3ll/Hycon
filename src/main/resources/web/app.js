@@ -52,8 +52,8 @@ async function boot() {
   if (!S.me) return showLogin();
   if (S.me.mustChange) return showPassword(true);
   try { S.panels = (await api('GET', '/api/panels')).panels; } catch (e) { S.panels = []; }
-  if (can('MODERATOR')) { try { S.openReports = (await api('GET', '/api/reports?status=open')).open; } catch (e) { S.openReports = 0; } }
-  if (can('MODERATOR')) { try { S.openBugs = (await api('GET', '/api/bugs?status=open')).open; } catch (e) { S.openBugs = 0; } }
+  if (can('MODERATOR')) { try { S.openReports = (await api('GET', '/api/reports?count=1')).open; } catch (e) { S.openReports = 0; } }
+  if (can('MODERATOR')) { try { S.openBugs = (await api('GET', '/api/bugs?count=1')).open; } catch (e) { S.openBugs = 0; } }
   const start = decodeURIComponent(location.hash.slice(1));
   if (start) S.tab = start; // a reload or a shared link opens the same page
   watchAttention();
@@ -78,7 +78,7 @@ window.addEventListener('popstate', (e) => {
   render();
 });
 
-function stop() { clearInterval(S.timer); S.timer = null; }
+function stop() { S.run = null; clearTimeout(S.timer); S.timer = null; }
 
 function showLogin() {
   stop();
@@ -346,6 +346,7 @@ function render() {
   slideTabMark();
   const view = $('view');
   view.replaceChildren();
+  disposeReplays(); // after the clear: only cards that left the page are freed
   playIntro(view);
   const tab = S.tab;
   const strip = attention();
@@ -386,13 +387,35 @@ const PAGES = {
   presets: ['Presets', 'Ready-made punishments that get harsher for repeat offenders.'],
 };
 
-function every(ms, fn) { fn(); S.timer = setInterval(fn, ms); }
+// Runs fn now and again ms after each run ends, so a slow answer never overlaps the next call (two
+// console polls at once showed every line twice). A hidden tab waits unless whenHidden is set; it
+// runs again at once when shown. stop() ends it, also in the middle of a run.
+function every(ms, fn, whenHidden) {
+  const run = S.run = { busy: false };
+  run.tick = async () => {
+    if (S.run !== run || run.busy) return;
+    clearTimeout(S.timer);
+    if (whenHidden || !document.hidden) {
+      run.busy = true;
+      try { await fn(); } catch (e) { /* the next round tries again */ }
+      run.busy = false;
+    }
+    if (S.run === run) S.timer = setTimeout(run.tick, ms);
+  };
+  run.tick();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (S.run) S.run.tick();
+  refreshAttention();
+});
 
 // ---------- Needs attention ----------
 // One line above every page with what needs staff now: open reports and bugs, and the server when it
 // struggles. It refreshes on its own every 30 seconds, apart from the page's own timer.
 const ATTENTION_MS = 30000;
 let attentionTimer = null;
+let attentionBusy = false;
 
 function attention() {
   if (!can('MODERATOR')) return null;
@@ -414,9 +437,12 @@ function attention() {
 }
 
 async function refreshAttention() {
-  if (!S.me || !can('MODERATOR')) return;
-  const paths = ['/api/reports?status=open', '/api/bugs?status=open', '/api/status', can('OWNER') ? '/api/security' : null];
+  // Not in a hidden tab, and never two at once when the server answers slowly.
+  if (!S.me || !can('MODERATOR') || attentionBusy || document.hidden) return;
+  attentionBusy = true;
+  const paths = ['/api/reports?count=1', '/api/bugs?count=1', '/api/status', can('OWNER') ? '/api/security' : null];
   const [reports, bugs, status, security] = await Promise.all(paths.map((path) => path ? api('GET', path).catch(() => null) : null));
+  attentionBusy = false;
   const counts = [S.openReports, S.openBugs, S.securityIssues].join();
   if (reports) S.openReports = reports.open;
   if (bugs) S.openBugs = bugs.open;
@@ -1095,7 +1121,7 @@ function consoleView(view) {
       if (stick) box.scrollTop = box.scrollHeight;
       firstPoll = false;
     } catch (e) { /* shown by the next successful poll */ }
-  });
+  }, true); // also while hidden: the error and ban alerts are for a tab in the background
   if (can('ADMIN')) input.focus();
 }
 

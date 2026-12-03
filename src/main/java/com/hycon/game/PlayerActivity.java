@@ -61,9 +61,21 @@ public final class PlayerActivity {
     private final Path dir;
     private final Map<UUID, Map<Kind, Map<String, Long>>> counts = new ConcurrentHashMap<>();
     private final Set<UUID> dirty = ConcurrentHashMap.newKeySet();
+    /** An online player's file is written at most this often: a miner changes it every minute. */
+    private static final long SAVE_EVERY_MS = 5 * 60_000L;
+    /** When each player's file was last written. */
+    private final Map<UUID, Long> lastSaved = new ConcurrentHashMap<>();
 
     public PlayerActivity(Path dataDir) {
         this.dir = dataDir.resolve("activity");
+    }
+
+    /**
+     * Reads a joining player's file ahead of their first block. Without it that read happens on the
+     * world thread, in the middle of a block break.
+     */
+    public void preload(UUID player) {
+        of(player);
     }
 
     /** Counts of one kind for a player, type to count (a copy). */
@@ -123,9 +135,17 @@ public final class PlayerActivity {
         return spots.computeIfAbsent(player, k -> new HashMap<>());
     }
 
-    /** Writes changed players; forgets saved players who are offline. Run every minute. */
+    /**
+     * Writes changed players; forgets saved players who are offline. Run every minute. A player still
+     * online waits {@link #SAVE_EVERY_MS} between writes and stays marked as changed meanwhile.
+     */
     public void save(Set<UUID> online) {
+        long now = System.currentTimeMillis();
         for (UUID u : Set.copyOf(dirty)) {
+            Long last = lastSaved.get(u);
+            if (online.contains(u) && last != null && now - last < SAVE_EVERY_MS) {
+                continue;
+            }
             dirty.remove(u);
             Map<Kind, Map<String, Long>> all = counts.get(u);
             if (all == null) {
@@ -154,12 +174,14 @@ public final class PlayerActivity {
                 Path tmp = dir.resolve(u + ".json.tmp");
                 Files.writeString(tmp, j.toString(), StandardCharsets.UTF_8);
                 Files.move(tmp, dir.resolve(u + ".json"), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                lastSaved.put(u, now);
             } catch (IOException e) {
                 dirty.add(u); // try again next minute
             }
         }
         counts.keySet().removeIf(u -> !online.contains(u) && !dirty.contains(u));
         spots.keySet().removeIf(u -> !counts.containsKey(u));
+        lastSaved.keySet().removeIf(u -> !counts.containsKey(u));
     }
 
     private Map<Kind, Map<String, Long>> of(UUID player) {

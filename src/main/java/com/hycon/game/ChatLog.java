@@ -10,7 +10,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -111,11 +110,16 @@ public final class ChatLog {
      * Up to {@code limit} lines older than {@code before}, newest first. {@code player} (or null for
      * everyone) and {@code query} (a word in the text or name, or null) narrow it down.
      */
-    public synchronized List<Line> find(UUID player, String query, long before, int limit) {
+    public List<Line> find(UUID player, String query, long before, int limit) {
         String q = query == null || query.isBlank() ? null : query.toLowerCase(Locale.ROOT);
+        // Searched on a copy: a search through every line must not hold up the chat itself.
+        Line[] copy;
+        synchronized (this) {
+            copy = lines.toArray(new Line[0]);
+        }
         List<Line> list = new ArrayList<>();
-        for (Iterator<Line> it = lines.descendingIterator(); it.hasNext() && list.size() < limit; ) {
-            Line l = it.next();
+        for (int i = copy.length - 1; i >= 0 && list.size() < limit; i--) {
+            Line l = copy[i];
             if (l.time() >= before || (player != null && !l.player().equals(player))) {
                 continue;
             }

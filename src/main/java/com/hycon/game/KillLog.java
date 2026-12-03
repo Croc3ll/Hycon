@@ -21,7 +21,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -39,6 +41,8 @@ public final class KillLog {
 
     private final Path file;
     private final List<Kill> kills = new ArrayList<>();
+    /** Lines not in the file yet. Kills are heard on the world thread, which must not wait for the disk. */
+    private final Queue<String> unwritten = new ConcurrentLinkedQueue<>();
     private BufferedWriter out;
 
     public KillLog(Path dataDir) {
@@ -71,6 +75,7 @@ public final class KillLog {
     }
 
     public synchronized void close() {
+        flush();
         try {
             if (out != null) {
                 out.close();
@@ -84,14 +89,32 @@ public final class KillLog {
     synchronized void record(Kill k) {
         kills.add(k);
         if (out != null) {
+            unwritten.add(line(k));
+        }
+    }
+
+    /**
+     * Writes the kills heard since the last call and forgets those older than the log keeps. Run every
+     * minute off the game threads, so a hard crash loses at most that minute of kills.
+     */
+    public synchronized void flush() {
+        if (out != null) {
             try {
-                out.write(line(k));
-                out.newLine();
+                for (String line = unwritten.poll(); line != null; line = unwritten.poll()) {
+                    out.write(line);
+                    out.newLine();
+                }
                 out.flush();
             } catch (IOException ignored) {
                 // still counted in memory
             }
         }
+        long cutoff = System.currentTimeMillis() - KEEP_MS;
+        int old = 0;
+        while (old < kills.size() && kills.get(old).time() < cutoff) {
+            old++;
+        }
+        kills.subList(0, old).clear();
     }
 
     /** Kills by or deaths of this player since {@code since}, oldest first. */
@@ -122,7 +145,7 @@ public final class KillLog {
 
     /**
      * Hears Hytale's "killer" kill-feed event, which the game raises on the entity that made a kill.
-     * Runs on the world thread; only stores a line, so it costs nothing noticeable.
+     * Runs on the world thread; only stores a line in memory, so it costs nothing noticeable.
      */
     public final class Tracker extends EntityEventSystem<EntityStore, KillFeedEvent.KillerMessage> {
 

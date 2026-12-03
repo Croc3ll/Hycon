@@ -7,6 +7,7 @@ import com.hypixel.hytale.server.core.universe.Universe;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -23,7 +24,7 @@ import java.util.concurrent.TimeUnit;
  * keeps a one-minute average, which smooths single hiccups the way a player experiences them.
  *
  * <p>One small file per player ({@code ping/<uuid>.log}, lines {@code time,ms}), appended to while
- * they play and trimmed when read, so players who never come back cost nothing.
+ * they play and trimmed when read and once a day, so players who never come back cost nothing.
  */
 public final class PingLog {
 
@@ -107,6 +108,37 @@ public final class PingLog {
         Files.createDirectories(dir);
         Files.writeString(file(player), time + "," + ms + "\n", StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+
+    /**
+     * Trims every player's file, the ones nobody opens too, and deletes those with nothing left.
+     * Run once a day off the game threads.
+     */
+    public void trimOld() {
+        if (!Files.isDirectory(dir)) {
+            return;
+        }
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.log")) {
+            for (Path f : files) {
+                try {
+                    String name = f.getFileName().toString();
+                    trim(UUID.fromString(name.substring(0, name.length() - ".log".length())));
+                } catch (IOException | RuntimeException ignored) {
+                    // one unreadable or oddly named file must not stop the rest
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // the folder could not be listed; tomorrow tries again
+        }
+    }
+
+    /** One file at a time under the lock, so profiles and samples only wait for that one. */
+    private synchronized void trim(UUID player) throws IOException {
+        read(player, Long.MAX_VALUE);
+        Path f = file(player);
+        if (Files.exists(f) && Files.size(f) == 0) {
+            Files.delete(f);
+        }
     }
 
     private Path file(UUID player) {

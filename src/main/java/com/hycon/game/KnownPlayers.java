@@ -121,7 +121,10 @@ public final class KnownPlayers {
         saveIfChanged();
     }
 
-    /** Seen online: updates name, last seen, world; sets first seen if new. */
+    /**
+     * Seen online: updates name and world; sets first seen if new. Last seen moves only when one of
+     * those changed or a new day began; joining and leaving set it too.
+     */
     public void seen(UUID uuid, String name, String world) {
         update(uuid, name, world, 0, 0);
     }
@@ -171,7 +174,16 @@ public final class KnownPlayers {
         String w = world == null || world.isEmpty() ? (old == null ? "" : old.world()) : world;
         long play = (old == null ? 0 : old.playtimeMs()) + addPlay;
         int sessions = (old == null ? 0 : old.sessions()) + addSessions;
-        put(new Info(uuid, name, first, now, w, play, sessions, addDay(old == null ? NO_DAYS : old.days(), (int) (now / 86_400_000L))));
+        int today = (int) (now / 86_400_000L);
+        // The panel's player list reports everyone online every few seconds. Nothing but "last seen"
+        // would change, and saving for that rewrote the whole file every minute. A leave (no world given)
+        // and a player without a first seen time are always written.
+        if (old != null && world != null && old.firstSeen() != 0 && addPlay == 0 && addSessions == 0
+                && name.equals(old.name()) && w.equals(old.world())
+                && old.days().length > 0 && old.days()[old.days().length - 1] == today) {
+            return;
+        }
+        put(new Info(uuid, name, first, now, w, play, sessions, addDay(old == null ? NO_DAYS : old.days(), today)));
         dirty = true;
     }
 

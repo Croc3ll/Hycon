@@ -112,6 +112,15 @@ public final class BanSync {
     }
 
     void syncAll() {
+        try {
+            syncEach();
+        } catch (RuntimeException | LinkageError e) {
+            // A throw out of a scheduled task ends it for good; the next round must still run.
+            java.util.logging.Logger.getLogger("Hycon").warning("Hycon: a ban sync round failed: " + e);
+        }
+    }
+
+    private void syncEach() {
         for (SharingStore.Subscription s : store.subscriptions()) {
             if (s.enabled()) {
                 try {

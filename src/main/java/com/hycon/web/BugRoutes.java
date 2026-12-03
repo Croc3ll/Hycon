@@ -25,6 +25,11 @@ public final class BugRoutes {
     }
 
     private void list(Req r) throws IOException {
+        // The header asks every 30 s and only wants the number, not the list built below.
+        if ("1".equals(r.query("count"))) {
+            r.ok(new Json().beginObject().field("open", bugs.openCount()).endObject());
+            return;
+        }
         String s = r.query("status");
         BugReports.Status status;
         try {
@@ -33,7 +38,7 @@ public final class BugRoutes {
             r.error(400, "Unknown status");
             return;
         }
-        Json j = new Json().beginObject().field("open", bugs.list(BugReports.Status.OPEN, 10_000).size()).name("bugs").beginArray();
+        Json j = new Json().beginObject().field("open", bugs.openCount()).name("bugs").beginArray();
         for (BugReports.Bug b : bugs.list(status, 500)) {
             BugReports.write(j.beginObject(), b).endObject();
         }

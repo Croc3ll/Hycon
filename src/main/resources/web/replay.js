@@ -14,6 +14,12 @@ const REPLAY_EVENT_MS = 700, REPLAY_TRAIL_MS = 3000;
 const REPLAY_MIN_VIEW = 10, REPLAY_MAX_VIEW = 40, REPLAY_ZOOMS = [0.5, 0.7, 1, 1.4, 2, 2.8];
 const REPLAY_FLAG = '#ff4d4d';
 
+// Frees the cards that are no longer on the page. Each holds a WebGL renderer, and a browser allows
+// only a few of those, so a long review session ran out. Called when the page changes.
+function disposeReplays() {
+  for (const [k, c] of REPLAY_CARDS) if (!c.isConnected) { c.dispose(); REPLAY_CARDS.delete(k); }
+}
+
 function replayCard(r) {
   const actors = (r.actors || []).filter((a) => a.samples.length);
   if (!actors.length) {

@@ -3,6 +3,25 @@
 Every Hycon release, newest first. Downloads are on the [releases page](https://github.com/Croc3ll/Hycon/releases).
 "API" is the plugin API in `hycon-api.jar`, only for developers whose plugins add tabs to Hycon.
 
+## 0.2.8 (2026-12-03)
+Performance. No new features and no API change.
+- **Less disk work on the game thread**: a joining player's activity file is read off the game thread. Player kills
+  are written to `kills.log` once a minute, and old kills leave memory while the server runs. Activity files of
+  online players are written at most every 5 minutes. A hard crash can lose up to a minute of kills and 5 minutes
+  of block counters.
+- **`players.json`** is no longer rewritten every minute while the Players tab is open. "Last seen" moves on join,
+  leave, world change or a new day.
+- **Old position and ping files** are trimmed once a day, and empty ones are deleted. A position sample can no
+  longer be lost while a profile read trims the same file.
+- **Chat**: a chat search no longer holds up chat lines while it runs.
+- **Panel**: polls never overlap, so console lines no longer show twice. Hidden tabs stop polling, except the
+  console. Scripts and styles are gzipped once at start and cached by the browser per version. Map pictures are
+  kept by the browser for 5 minutes, and the same picture asked for twice at once is built once. The panel has 8
+  web threads, up from 4.
+- **Replays**: cards that left the page are freed, so long review sessions no longer run out of 3D views.
+- **Fix**: the profiler and the ban sync keep running after a class loading error (a jar swapped under a running
+  server).
+
 ## 0.2.7 (2026-11-26)
 - **Fix, test servers only**: with `hycon-api.jar` on the server's class path, every plugin also run from the class
   path passed as Hycon itself (0.2.6). Its `AccountPlugins` check always passed, and its ids counted as Hycon's own.

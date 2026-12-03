@@ -110,6 +110,9 @@ public final class HyconPlugin extends JavaPlugin {
     private Sessions sessions;
     private WebServer web;
     private ScheduledFuture<?> housekeeping;
+    private ScheduledFuture<?> logTrim;
+    /** Minutes after start before the first daily trim of the position and ping files. */
+    private static final int LOG_TRIM_FIRST_MINUTES = 5;
     /**
      * Hycon's own thread for the timed saves and samples. Hytale's scheduler is one thread for the whole server, so
      * writing files there held up every other plugin's timers.
@@ -184,6 +187,11 @@ public final class HyconPlugin extends JavaPlugin {
             ties.joined(e.getPlayerRef().getUuid(), address(e.getPlayerRef()));
             if (config.geoIp()) {
                 geo.joined(e.getPlayerRef().getUuid(), address(e.getPlayerRef()));
+            }
+            if (io != null) {
+                // Read the activity file now, off the game threads, not at the player's first block.
+                java.util.UUID joining = e.getPlayerRef().getUuid();
+                onIo(() -> activity.preload(joining));
             }
             return e;
         }));
@@ -325,7 +333,13 @@ public final class HyconPlugin extends JavaPlugin {
             geo.saveIfChanged();
             positions.saveIfChanged();
             activity.save(onlineIds());
+            killLog.flush();
         }), 1, 1, TimeUnit.MINUTES);
+        // Position and ping files are otherwise trimmed only when staff open that player's profile.
+        logTrim = HytaleServer.SCHEDULED_EXECUTOR.scheduleAtFixedRate(() -> onIo(() -> {
+            positions.trimOld();
+            pingLog.trimOld();
+        }), LOG_TRIM_FIRST_MINUTES, TimeUnit.DAYS.toMinutes(1), TimeUnit.MINUTES);
 
         configWatch = HytaleServer.SCHEDULED_EXECUTOR.scheduleAtFixedRate(() -> onIo(this::reloadConfig),
                 CONFIG_CHECK_SECONDS, CONFIG_CHECK_SECONDS, TimeUnit.SECONDS);
@@ -413,6 +427,9 @@ public final class HyconPlugin extends JavaPlugin {
         }
         if (housekeeping != null) {
             housekeeping.cancel(false);
+        }
+        if (logTrim != null) {
+            logTrim.cancel(false);
         }
         if (configWatch != null) {
             configWatch.cancel(false);

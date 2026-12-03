@@ -79,18 +79,37 @@ public final class Req {
     }
 
     void send(int status, String type, byte[] body) throws IOException {
+        send(status, type, body, null, "no-store");
+    }
+
+    /** An answer the browser may keep, as {@code cacheControl} says (the map picture, for a few minutes). */
+    void sendCached(int status, String type, byte[] body, String cacheControl) throws IOException {
+        send(status, type, body, null, cacheControl);
+    }
+
+    /**
+     * A file from the jar, with the gzip copy made once at start ({@code packed}, null for a small
+     * file). {@code forever}: the link carries this version's stamp, so the browser may keep it.
+     */
+    void sendStatic(String type, byte[] body, byte[] packed, boolean forever) throws IOException {
+        send(200, type, body, packed, forever ? "public, max-age=31536000, immutable" : "no-store");
+    }
+
+    /** {@code packed}: the body already gzipped, or null to compress it here when that is worth it. */
+    private void send(int status, String type, byte[] body, byte[] packed, String cacheControl) throws IOException {
         if (sent) {
             return;
         }
         sent = true;
         var h = ex.getResponseHeaders();
         h.set("Content-Type", type);
-        h.set("Cache-Control", "no-store");
+        h.set("Cache-Control", cacheControl);
         h.set("Vary", "Accept-Encoding");
         Headers.security(h);
         // Replay data and three.js shrink to a fifth or less, so pages load faster on a slow line.
-        if (body.length >= GZIP_FROM && acceptsGzip()) {
-            body = gzip(body);
+        // A PNG is compressed already.
+        if (body.length >= GZIP_FROM && !type.startsWith("image/png") && acceptsGzip()) {
+            body = packed != null ? packed : gzip(body);
             h.set("Content-Encoding", "gzip");
         }
         ex.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
@@ -106,7 +125,12 @@ public final class Req {
         return accept != null && accept.contains("gzip");
     }
 
-    private static byte[] gzip(byte[] body) throws IOException {
+    /** Whether {@link #send} would compress a body of this size; smaller ones need no stored copy. */
+    static boolean worthGzip(byte[] body) {
+        return body.length >= GZIP_FROM;
+    }
+
+    static byte[] gzip(byte[] body) throws IOException {
         ByteArrayOutputStream packed = new ByteArrayOutputStream(body.length / 4);
         try (GZIPOutputStream out = new GZIPOutputStream(packed)) {
             out.write(body);

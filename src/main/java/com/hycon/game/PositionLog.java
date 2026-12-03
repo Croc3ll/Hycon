@@ -9,6 +9,7 @@ import com.hycon.web.JsonReader;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -87,9 +88,7 @@ public final class PositionLog {
                 }
                 Vector3d pos = p.getTransform().getPosition();
                 int x = (int) Math.floor(pos.x), z = (int) Math.floor(pos.z);
-                Files.createDirectories(dir);
-                Files.writeString(dir.resolve(p.getUuid() + ".log"), now + "," + w.getName().replace(",", "_") + "," + x + "," + z + "\n",
-                        StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                append(p.getUuid(), now + "," + w.getName().replace(",", "_") + "," + x + "," + z + "\n");
                 Map<String, Integer> grid = heat.computeIfAbsent(w.getName(), k -> new ConcurrentHashMap<>());
                 String cell = Math.floorDiv(x, CELL) + "," + Math.floorDiv(z, CELL);
                 if (grid.size() < MAX_CELLS_PER_WORLD || grid.containsKey(cell)) {
@@ -132,6 +131,43 @@ public final class PositionLog {
             Files.write(f, keep, StandardCharsets.UTF_8);
         }
         return out;
+    }
+
+    /** Under the lock {@link #read} rewrites the file under, so a sample never lands in between and is lost. */
+    private synchronized void append(UUID player, String line) throws IOException {
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve(player + ".log"), line, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+
+    /**
+     * Trims every player's file, the ones nobody opens too, and deletes those with nothing left.
+     * Run once a day off the game threads.
+     */
+    public void trimOld() {
+        if (!Files.isDirectory(dir)) {
+            return;
+        }
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.log")) {
+            for (Path f : files) {
+                try {
+                    String name = f.getFileName().toString();
+                    trim(UUID.fromString(name.substring(0, name.length() - ".log".length())));
+                } catch (IOException | RuntimeException ignored) {
+                    // one unreadable or oddly named file must not stop the rest
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // the folder could not be listed; tomorrow tries again
+        }
+    }
+
+    /** One file at a time under the lock, so profiles and samples only wait for that one. */
+    private synchronized void trim(UUID player) throws IOException {
+        read(player, Long.MAX_VALUE);
+        Path f = dir.resolve(player + ".log");
+        if (Files.exists(f) && Files.size(f) == 0) {
+            Files.delete(f);
+        }
     }
 
     /** Server-wide minutes per cell for one world (a copy), keyed "cellX,cellZ". */

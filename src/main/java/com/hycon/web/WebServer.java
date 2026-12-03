@@ -74,6 +74,8 @@ public final class WebServer {
             Map.entry("/vendor/three.min.js", "web/vendor/three.min.js"),
             Map.entry("/vendor/OrbitControls.js", "web/vendor/OrbitControls.js"));
 
+    /** Threads that answer panel requests. A world map picture can hold one for up to 15 s. */
+    private static final int WEB_THREADS = 8;
     /**
      * Seconds a client may take to send a request's headers, and to receive the answer. The JDK's
      * server has no limit by default, so a client sending one byte at a time held a worker forever
@@ -101,6 +103,10 @@ public final class WebServer {
     private volatile String untrustedProxy;
     private final Map<String, Route> routes = new HashMap<>();
     private final Map<String, byte[]> files = new HashMap<>();
+    /** Each file gzipped once at start; they were compressed again for every request. */
+    private final Map<String, byte[]> packedFiles = new HashMap<>();
+    /** The "v" value of this version's stamped links, see {@link #stampAssetLinks}. */
+    private String stamp;
     private HttpServer server;
     private ExecutorService executor;
 
@@ -118,6 +124,11 @@ public final class WebServer {
             }
         }
         stampAssetLinks();
+        for (Map.Entry<String, byte[]> f : files.entrySet()) {
+            if (Req.worthGzip(f.getValue())) {
+                packedFiles.put(f.getKey(), Req.gzip(f.getValue()));
+            }
+        }
     }
 
     /**
@@ -130,9 +141,9 @@ public final class WebServer {
         for (String res : new java.util.TreeSet<>(files.keySet())) {
             hash = 31 * hash + java.util.Arrays.hashCode(files.get(res));
         }
-        String stamp = "?v=" + Integer.toHexString(hash);
+        stamp = Integer.toHexString(hash);
         String page = new String(files.get("web/index.html"), StandardCharsets.UTF_8);
-        page = page.replaceAll("(href|src)=\"([a-z]+\\.(?:css|js|svg))\"", "$1=\"$2" + stamp + "\"");
+        page = page.replaceAll("(href|src)=\"([a-z]+\\.(?:css|js|svg))\"", "$1=\"$2?v=" + stamp + "\"");
         files.put("web/index.html", page.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -152,8 +163,9 @@ public final class WebServer {
     public void start() throws IOException {
         server = HttpServer.create(new InetSocketAddress(config.get().bindAddress(), config.get().port()), 0);
         AtomicInteger n = new AtomicInteger();
-        // A few threads, because a login check deliberately takes a quarter second (see Passwords).
-        executor = Executors.newFixedThreadPool(4, r -> {
+        // A few threads, because a login check deliberately takes a quarter second (see Passwords)
+        // and a world map picture can hold one for up to 15 s.
+        executor = Executors.newFixedThreadPool(WEB_THREADS, r -> {
             Thread t = new Thread(r, "Hycon-Web-" + n.incrementAndGet());
             t.setDaemon(true); // never keeps the server process alive on shutdown
             return t;
@@ -214,7 +226,10 @@ public final class WebServer {
                     : res.endsWith(".js") ? "text/javascript; charset=utf-8"
                     : res.endsWith(".css") ? "text/css; charset=utf-8"
                     : res.endsWith(".json") ? "application/json; charset=utf-8" : "text/html; charset=utf-8";
-            r.send(200, type, files.get(res));
+            // A stamped link changes with every version, so its file can stay in the browser. The page
+            // itself and unstamped requests (the version check, the lazy loads) are always sent fresh.
+            boolean forever = !res.endsWith(".html") && stamp.equals(r.query("v"));
+            r.sendStatic(type, files.get(res), packedFiles.get(res), forever);
             return;
         }
         Route route = routes.get(method + " " + path);

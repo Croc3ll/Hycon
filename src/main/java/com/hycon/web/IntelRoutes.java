@@ -63,6 +63,11 @@ public final class IntelRoutes {
     }
 
     private void list(Req r) throws IOException {
+        // The header asks every 30 s and only wants the number, not the list built below.
+        if ("1".equals(r.query("count"))) {
+            r.ok(new Json().beginObject().field("open", reports.openCount()).endObject());
+            return;
+        }
         String s = r.query("status");
         Reports.Status status;
         try {
@@ -71,7 +76,7 @@ public final class IntelRoutes {
             r.error(400, "Unknown status");
             return;
         }
-        Json j = new Json().beginObject().field("open", reports.list(Reports.Status.OPEN, 10_000).size()).name("reports").beginArray();
+        Json j = new Json().beginObject().field("open", reports.openCount()).name("reports").beginArray();
         for (Reports.Report rep : reports.list(status, 500)) {
             Reports.write(j.beginObject(), rep).field("againstTotal", reports.against(rep.target())).endObject();
         }

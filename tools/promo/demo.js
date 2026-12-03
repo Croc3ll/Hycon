@@ -49,12 +49,12 @@
     ['[INFO]', '[PrisonCore|P]', 'Kaelith ranked up to J'],
     ['[INFO]', '[World|hub]', 'Player NovaFox joined (ping 64 ms)'],
     ['[WARN]', '[PrisonCore|P]', 'Economy Guard: Grimsby earned x6.2 the rank average in the last hour'],
-    ['[INFO]', '[Arena]', 'Ranked 2v2 started: Thornwick, Sylvie vs Bramble, Wren'],
+    ['[INFO]', '[Arena]', 'Duel started: Thornwick vs Bramble'],
     ['[INFO]', '[PrisonCore|P]', 'Crate opened by PixelPip: Legendary Key'],
     ['[INFO]', '[Hycon]', 'admin ran: broadcast Double sell weekend starts now!'],
     ['[INFO]', '[World|skyworld]', 'Player Ravenmoor joined (ping 88 ms)'],
     ['[SEVERE]', '[ChunkSaver]', 'Slow save: region -2,4 took 2140 ms'],
-    ['[INFO]', '[Arena]', 'Ranked 2v2 won by Thornwick, Sylvie (+24 rating)'],
+    ['[INFO]', '[Arena]', 'Duel won by Thornwick'],
     ['[INFO]', '[PrisonCore|P]', 'Mine B reset (2.1M blocks)'],
     ['[INFO]', '[World|hideouts]', 'Gang Ironvale upgraded their Smelter to level 4'],
     ['[WARN]', '[Hycon]', 'Report: Corvid reported Marrow for "fly hacking"'],
@@ -138,7 +138,7 @@
         const d = new Date(NOW - (13 - i) * DAY); return [d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), Math.round(120 + rnd() * 260)]; }) },
       { type: 'pie', title: 'Where they play', items: [['skyworld', 61], ['hideouts', 18], ['arena', 12], ['hub', 9]] }] },
     { id: 'prison', title: 'Prison', blocks: [stat('Money', '$4,812,350'), stat('Tokens', '182,440'), stat('Rank', 'J', 'prestige 3'),
-      stat('Next rank', '$5,200,000'), stat('Blocks mined', '1.24M'), stat('Arena rating', '1,412', '2v2 ranked')] },
+      stat('Next rank', '$5,200,000'), stat('Blocks mined', '1.24M'), stat('Duels won', '14', '22 played')] },
   ] });
 
   const pingData = () => {

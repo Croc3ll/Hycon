@@ -189,6 +189,8 @@ public final class Profiler {
     /** A sampler loop this late means the whole process stood still (the machine slept), not that a world lagged. */
     private static final long PAUSE_NS = TimeUnit.SECONDS.toNanos(5);
     private long lastLoopNs;
+    /** When a failed sample was last logged (wall clock ms). Sampler thread. */
+    private long lastFailLog;
 
     /**
      * After a pause every world looks frozen for as long as the pause lasted (a 10-hour "spike" on a test PC that
@@ -227,9 +229,14 @@ public final class Profiler {
                     rollup();
                 }
                 governor();
-            } catch (RuntimeException e) {
-                // One bad sample must never stop the profiler.
-                log.at(Level.FINE).log("Hycon profiler sample failed: %s", e);
+            } catch (RuntimeException | LinkageError e) {
+                // One bad sample must never stop the profiler. A LinkageError comes from a jar swapped
+                // under the running server. The loop runs many times a second, so say it once a minute.
+                long nowMs = System.currentTimeMillis();
+                if (nowMs - lastFailLog >= 60_000) {
+                    lastFailLog = nowMs;
+                    log.at(Level.WARNING).log("Hycon profiler sample failed: %s", e);
+                }
             }
             try {
                 Thread.sleep(fast ? SPIKE_SAMPLE_MS : sampleMs);

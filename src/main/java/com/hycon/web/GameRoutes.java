@@ -792,7 +792,8 @@ public final class GameRoutes {
                 r.error(404, "No map for that world");
                 return;
             }
-            r.send(200, "image/png", png);
+            // The dashboard builds its map cards again every 15 s; the browser reuses its copy meanwhile.
+            r.sendCached(200, "image/png", png, "private, max-age=300");
         } catch (IllegalArgumentException | NullPointerException e) {
             r.error(400, e.getMessage() == null ? "Bad area" : e.getMessage());
         }

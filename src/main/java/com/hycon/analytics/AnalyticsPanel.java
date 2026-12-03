@@ -65,8 +65,10 @@ public final class AnalyticsPanel implements HyconPanel {
         for (PlayerRef p : Universe.get().getPlayers()) {
             onlineIds.add(p.getUuid());
         }
+        // One copy of the player list for the whole page; it is only sorted in copies of it.
+        List<KnownPlayers.Info> everyone = known.all();
         int unique = 0;
-        for (KnownPlayers.Info i : known.all()) {
+        for (KnownPlayers.Info i : everyone) {
             if (i.lastSeen() >= since || onlineIds.contains(i.uuid())) {
                 unique++;
             }
@@ -84,7 +86,7 @@ public final class AnalyticsPanel implements HyconPanel {
                 .stat("Uptime", String.format("%.1f%%", uptime), "running " + duration((System.nanoTime() - HytaleServer.get().getBootStart()) / 1_000_000)) // boot time is System.nanoTime()
                 .stat("Memory", usedMb + " MB", "of " + (rt.maxMemory() >> 20) + " MB");
 
-        retention(out, now, since, onlineIds);
+        retention(out, everyone, now, since, onlineIds);
 
         long bucket = bucketFor(range);
         PanelData.Series players = out.series("Players online", "players").area()
@@ -126,7 +128,7 @@ public final class AnalyticsPanel implements HyconPanel {
         }
 
         // Top playtime as bars next to the hour chart, then the full table below.
-        List<KnownPlayers.Info> active = known.all();
+        List<KnownPlayers.Info> active = new ArrayList<>(everyone);
         active.sort(Comparator.comparingLong(known::playtimeNow).reversed());
         PanelData.Bars top = out.bars("Most playtime");
         long max = active.isEmpty() ? 0 : known.playtimeNow(active.get(0));
@@ -142,14 +144,15 @@ public final class AnalyticsPanel implements HyconPanel {
                     i.firstSeen() == 0 ? "" : PanelData.time(i.firstSeen()),
                     onlineIds.contains(i.uuid()) ? "online now" : i.lastSeen() == 0 ? "" : PanelData.time(i.lastSeen()));
         }
-        regulars(out, now, onlineIds);
+        regulars(out, everyone, now, onlineIds);
 
         // Where everyone spends time (since Hycon was installed), busiest worlds first.
-        if (positions.worlds().isEmpty()) {
+        List<String> worlds = positions.worlds(); // sorted by adding up every cell, so asked once
+        if (worlds.isEmpty()) {
             out.heatmap("Where players spend time", PositionLog.CELL, "player-min");
         }
         // Every world with time spent (up to 8, busiest first); the page shows them as tabs of one map.
-        for (String w : positions.worlds().subList(0, Math.min(8, positions.worlds().size()))) {
+        for (String w : worlds.subList(0, Math.min(8, worlds.size()))) {
             PanelData.Heatmap h = out.heatmap("Where players spend time - " + w, PositionLog.CELL, "player-min").world(w);
             positions.heat(w).forEach((k, v) -> {
                 int comma = k.indexOf(',');
@@ -168,10 +171,10 @@ public final class AnalyticsPanel implements HyconPanel {
      * Who comes back: new versus returning players in the range, and how many first-time players
      * returned on a later day.
      */
-    private void retention(PanelData out, long now, long since, Set<UUID> onlineIds) {
+    private void retention(PanelData out, List<KnownPlayers.Info> everyone, long now, long since, Set<UUID> onlineIds) {
         long today = now / DAY_MS;
         int fresh = 0, returning = 0, firstTimers = 0, cameBack = 0;
-        for (KnownPlayers.Info i : known.all()) {
+        for (KnownPlayers.Info i : everyone) {
             boolean seen = i.lastSeen() >= since || onlineIds.contains(i.uuid());
             if (seen && i.firstSeen() >= since) {
                 fresh++;
@@ -193,7 +196,7 @@ public final class AnalyticsPanel implements HyconPanel {
     }
 
     /** Regulars: at least a week of history, so a 24 h view still shows who sticks around. */
-    private void regulars(PanelData out, long now, Set<UUID> onlineIds) {
+    private void regulars(PanelData out, List<KnownPlayers.Info> everyone, long now, Set<UUID> onlineIds) {
         long today = now / DAY_MS;
         // Regulars: at least a week of history, so a 24 h view still shows who sticks around.
         // Days played are only kept KEEP_DAYS, so that's as far back as this table can look.
@@ -201,7 +204,7 @@ public final class AnalyticsPanel implements HyconPanel {
         long fromDay = (now - window) / DAY_MS + 1;
         int windowDays = (int) (today - fromDay + 1);
         List<KnownPlayers.Info> regulars = new ArrayList<>();
-        for (KnownPlayers.Info i : known.all()) {
+        for (KnownPlayers.Info i : everyone) {
             if (i.daysSince(fromDay) >= 2) {
                 regulars.add(i);
             }
