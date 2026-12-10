@@ -12,6 +12,7 @@ import com.hypixel.hytale.server.core.event.events.ecs.PlaceBlockEvent;
 import com.hypixel.hytale.server.core.event.events.ecs.UseBlockEvent;
 import com.hypixel.hytale.server.core.inventory.MaterialQuantity;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkGrid;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hycon.web.Json;
 import com.hycon.web.JsonReader;
@@ -251,6 +252,15 @@ public final class PlayerActivity {
         }
     }
 
+    /**
+     * Since Hytale 0.8 a world can hold more than one chunk grid (the main one, and grids attached to an entity), and a
+     * block event's position is in the grid it happened on. Only the main grid's positions match the world map, so
+     * actions on another grid are counted but get no map marker.
+     */
+    private static boolean onWorldMap(@Nullable ChunkGrid grid) {
+        return grid == null || grid.isMainChunkGrid();
+    }
+
     /** All systems to register with the entity store registry. */
     public java.util.List<EntityEventSystem<EntityStore, ?>> systems() {
         return java.util.List.of(
@@ -258,7 +268,9 @@ public final class PlayerActivity {
                     void count(UUID p, String w, BreakBlockEvent e) {
                         if (!e.isCancelled()) {
                             add(p, Kind.BROKEN, e.getBlockType().getId(), 1);
-                            spot(p, w, e.getTargetBlock().x, e.getTargetBlock().z, Kind.BROKEN, e.getBlockType().getId());
+                            if (onWorldMap(e.getChunkGrid())) {
+                                spot(p, w, e.getTargetBlock().x, e.getTargetBlock().z, Kind.BROKEN, e.getBlockType().getId());
+                            }
                         }
                     }
                 },
@@ -266,14 +278,18 @@ public final class PlayerActivity {
                     void count(UUID p, String w, PlaceBlockEvent e) {
                         if (!e.isCancelled() && e.getItemInHand() != null) {
                             add(p, Kind.PLACED, e.getItemInHand().getItemId(), 1);
-                            spot(p, w, e.getTargetBlock().x, e.getTargetBlock().z, Kind.PLACED, e.getItemInHand().getItemId());
+                            if (onWorldMap(e.getChunkGrid())) {
+                                spot(p, w, e.getTargetBlock().x, e.getTargetBlock().z, Kind.PLACED, e.getItemInHand().getItemId());
+                            }
                         }
                     }
                 },
                 new Hook<>(UseBlockEvent.Post.class) {
                     void count(UUID p, String w, UseBlockEvent.Post e) {
                         add(p, Kind.USED, e.getBlockType().getId(), 1);
-                        spot(p, w, e.getTargetBlock().x, e.getTargetBlock().z, Kind.USED, e.getBlockType().getId());
+                        if (onWorldMap(e.getChunkGrid())) {
+                            spot(p, w, e.getTargetBlock().x, e.getTargetBlock().z, Kind.USED, e.getBlockType().getId());
+                        }
                     }
                 },
                 new Hook<>(CraftRecipeEvent.Post.class) {

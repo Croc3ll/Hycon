@@ -28,6 +28,7 @@ py tools/diag.py lint   rules from the docs a grep can catch (exit 1 on a proble
 py tools/diag.py dump   newest dump from the test server (hyconTestMods in ~/.gradle/gradle.properties)
 ```
 
-`lint` checks: timers on `HytaleServer.SCHEDULED_EXECUTOR` hand their work to `onIo` or a thread;
+`lint` checks: timers on Hytale's shared scheduler (`HytaleServer.get().getTaskScheduler()`, `SCHEDULED_EXECUTOR` before 0.8)
+hand their work to `onIo` or a thread;
 the web panel never builds HTML from values; the docs never tell add-ons to bundle Hycon with
 `implementation`.

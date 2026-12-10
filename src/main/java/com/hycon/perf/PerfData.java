@@ -12,7 +12,8 @@ final class PerfData {
     /**
      * One minute of the server. {@code owners} is how long each plugin was running on the world
      * threads, out of {@code worldMs} watched (busy and idle); {@code sched*} is the same for Hytale's
-     * shared scheduler thread. {@code where} is keyed {@code owner + "\t" + Class.method}.
+     * shared scheduler (since Hytale 0.8 a pool; the worker the lateness probe last ran on is the one watched).
+     * {@code where} is keyed {@code owner + "\t" + Class.method}.
      */
     record Minute(long time, double worldMs, double worldBusyMs, Map<String, Double> owners,
                   double schedMs, double schedBusyMs, Map<String, Double> schedOwners,

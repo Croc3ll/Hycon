@@ -306,19 +306,19 @@ public final class HyconPlugin extends JavaPlugin {
             log.at(Level.WARNING).log("Hycon: %s", shareServer.error());
         }
         io = Executors.newSingleThreadExecutor(Thread.ofPlatform().name("Hycon-IO").daemon().factory());
-        sampler = HytaleServer.SCHEDULED_EXECUTOR.scheduleAtFixedRate(() -> onIo(() -> {
+        sampler = HytaleServer.get().getTaskScheduler().scheduleAtFixedRate(() -> onIo(() -> {
             Runtime rt = Runtime.getRuntime();
             samples.add(Universe.get().getPlayers().size(), (int) ((rt.totalMemory() - rt.freeMemory()) >> 20));
         }), 0, Samples.INTERVAL_MS, TimeUnit.MILLISECONDS);
-        pingSampler = HytaleServer.SCHEDULED_EXECUTOR.scheduleAtFixedRate(() -> onIo(pingLog::sample), 1, 1, TimeUnit.MINUTES);
-        positionSampler = HytaleServer.SCHEDULED_EXECUTOR.scheduleAtFixedRate(() -> onIo(positions::sample),
+        pingSampler = HytaleServer.get().getTaskScheduler().scheduleAtFixedRate(() -> onIo(pingLog::sample), 1, 1, TimeUnit.MINUTES);
+        positionSampler = HytaleServer.get().getTaskScheduler().scheduleAtFixedRate(() -> onIo(positions::sample),
                 PositionLog.SAMPLE_SECONDS, PositionLog.SAMPLE_SECONDS, TimeUnit.SECONDS);
         // Players saved before Hycon was installed, so they can be searched too.
         Path playersDir = Universe.get().getPath().resolve("players");
         Thread.ofVirtual().name("Hycon-PlayerImport").start(() -> known.importSaved(playersDir));
         if (config.geoIp()) {
             // The location database is a ~60 MB download, fetched once a month in the background.
-            geoRefresh = HytaleServer.SCHEDULED_EXECUTOR.scheduleAtFixedRate(() -> Thread.ofVirtual().name("Hycon-GeoIp").start(() -> {
+            geoRefresh = HytaleServer.get().getTaskScheduler().scheduleAtFixedRate(() -> Thread.ofVirtual().name("Hycon-GeoIp").start(() -> {
                 try {
                     geo.refresh();
                 } catch (Exception | LinkageError e) {
@@ -326,7 +326,7 @@ public final class HyconPlugin extends JavaPlugin {
                 }
             }), 0, 1, TimeUnit.DAYS);
         }
-        housekeeping = HytaleServer.SCHEDULED_EXECUTOR.scheduleAtFixedRate(() -> onIo(() -> {
+        housekeeping = HytaleServer.get().getTaskScheduler().scheduleAtFixedRate(() -> onIo(() -> {
             sessions.sweep();
             known.saveIfChanged();
             ties.saveIfChanged();
@@ -336,12 +336,12 @@ public final class HyconPlugin extends JavaPlugin {
             killLog.flush();
         }), 1, 1, TimeUnit.MINUTES);
         // Position and ping files are otherwise trimmed only when staff open that player's profile.
-        logTrim = HytaleServer.SCHEDULED_EXECUTOR.scheduleAtFixedRate(() -> onIo(() -> {
+        logTrim = HytaleServer.get().getTaskScheduler().scheduleAtFixedRate(() -> onIo(() -> {
             positions.trimOld();
             pingLog.trimOld();
         }), LOG_TRIM_FIRST_MINUTES, TimeUnit.DAYS.toMinutes(1), TimeUnit.MINUTES);
 
-        configWatch = HytaleServer.SCHEDULED_EXECUTOR.scheduleAtFixedRate(() -> onIo(this::reloadConfig),
+        configWatch = HytaleServer.get().getTaskScheduler().scheduleAtFixedRate(() -> onIo(this::reloadConfig),
                 CONFIG_CHECK_SECONDS, CONFIG_CHECK_SECONDS, TimeUnit.SECONDS);
 
         log.at(Level.INFO).log("Hycon panel: %s", address());
@@ -553,7 +553,7 @@ public final class HyconPlugin extends JavaPlugin {
             }
             getLogger().at(Level.WARNING).log("Hycon: AMP restart failed (%s); stopping the server instead", err);
         }
-        HytaleServer.SCHEDULED_EXECUTOR.schedule(() -> HytaleServer.get().shutdownServer(), 1, java.util.concurrent.TimeUnit.SECONDS);
+        HytaleServer.get().getTaskScheduler().schedule(() -> HytaleServer.get().shutdownServer(), 1, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     /** Only Hycon's own console command may call this: a plugin that could would take over any account. */

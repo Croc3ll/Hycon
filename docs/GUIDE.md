@@ -10,7 +10,7 @@ Contents: [1. Install](#1-install) · [2. First login](#2-first-login) · [3. Us
 
 ## 1. Install
 
-You need a Hytale server on version 0.7.2 or newer (below 0.8.0).
+You need a Hytale server on version 0.8.0 or newer (below 0.9.0). For a 0.7 server, use Hycon 0.2.8.
 
 1. Download `Hycon-<version>.jar` (or build it, see [section 9](#9-building-from-source)).
 2. Stop the server and put the jar in the server's `mods` folder.
@@ -236,7 +236,10 @@ server's time and what caused each lag spike, so you can tell a slow plugin from
 - **Verdict** at the top in plain words: healthy, busy or lagging, the plugin using the most time, and
   any plugin that waits on files or a database on a game thread.
 - **Who uses the world threads** and **the shared scheduler thread**: each plugin's share of the time.
-  A plugin is also blamed for the Hytale code it calls (setting blocks, sending packets).
+  A plugin is also blamed for the Hytale code it calls (setting blocks, sending packets). Since Hytale 0.8 the shared
+  scheduler is a pool of timer threads (`Scheduler.MaxThreads` in the server config, 256 by default), so a slow task no
+  longer holds up the others. Hycon watches one of its threads at a time, so the scheduler's busy share and owners
+  are a sample, not the whole pool.
 - **Tick time** over time (average and worst; 33 ms is the budget for 30 ticks a second), and each top
   plugin's share over time.
 - **History graphs** over the chosen range (up to a day): lag spikes, memory in use, players online, and
@@ -245,7 +248,8 @@ server's time and what caused each lag spike, so you can tell a slow plugin from
   scheduler task) seen most, whether a chunk load, world generation or a save was running, and whether garbage
   collection caused it. During a long tick the profiler looks every 5 ms, so the cause is exact.
 - **Late scheduler tasks**: each time a task on Hytale's shared scheduler started 20 ms or more late, and the
-  task the scheduler was last seen running before it (the one that held it up). **Slowest scheduler tasks**:
+  task the scheduler was last seen running before it. On Hytale 0.8 a late task means the pool or the machine was
+  overloaded, so that task is a hint, not always the cause. **Slowest scheduler tasks**:
   each task by its run method and plugin, its longest run, busy time a minute and runs seen. These come from
   samples, so very short tasks are missed and lengths are accurate to about one sample.
 - **Where the time goes**: the busiest methods in each plugin. **Plugin drill-down**: per plugin, its share,

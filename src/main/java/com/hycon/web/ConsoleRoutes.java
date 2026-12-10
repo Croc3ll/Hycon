@@ -141,7 +141,7 @@ public final class ConsoleRoutes {
         audit.record(r.who(), r.ip, "server.stop", "", "", true);
         log.addText("[Hycon] " + r.who() + " stopped the server from the panel");
         r.ok(new Json().beginObject().field("ok", true).field("message", "Server is stopping").endObject());
-        HytaleServer.SCHEDULED_EXECUTOR.schedule(() -> HytaleServer.get().shutdownServer(), 1, TimeUnit.SECONDS);
+        HytaleServer.get().getTaskScheduler().schedule(() -> HytaleServer.get().shutdownServer(), 1, TimeUnit.SECONDS);
     }
 
     /** Restarts the server through AMP (Hytale can't start itself again). */

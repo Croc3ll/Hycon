@@ -105,10 +105,10 @@ public final class PerformancePanel implements HyconPanel {
     private static String schedulerHint(Report r) {
         String busy = grade(r.schedBusy * 100, 10, 50), late = grade(r.schedLateMaxMs, 50, 250);
         String worst = busy.equals("Bad") || late.equals("Bad") ? "Bad" : busy.equals("Watch") || late.equals("Watch") ? "Watch" : "Good";
-        String s = worst + ": the one helper thread all plugins share; a slow task here delays every plugin. ";
+        String s = worst + ": the timer threads all plugins share; busy time is sampled from one of them at a time. ";
         s += String.format("%.0f%% busy is %s (under 10%% is good). ", r.schedBusy * 100, busy.equals("Good") ? "fine" : "high");
         s += String.format("Tasks started up to %.0f ms late: %s (under 50 ms is good)", r.schedLateMaxMs,
-                late.equals("Good") ? "fine" : "a slow task held it up, see Late scheduler tasks below");
+                late.equals("Good") ? "fine" : "the timer threads or the machine were overloaded, see Late scheduler tasks below");
         return s + ".";
     }
 
@@ -248,7 +248,7 @@ public final class PerformancePanel implements HyconPanel {
 
     /** The tasks behind "tasks up to N ms late", and the slowest scheduler tasks. */
     private static void scheduler(PanelData out, Report r) {
-        out.note("Scheduler: every plugin shares one helper thread for timers. One slow task makes all the others wait. "
+        out.note("Scheduler: every plugin shares Hytale's pool of timer threads. A task starts late when the pool or the machine is overloaded. "
                 + "A task late by under 50 ms is fine; one that runs 100 ms or more should move its work to its own thread (tell its author).");
         if (!r.lates.isEmpty()) {
             PanelData.Table t = out.table("Late scheduler tasks (worst first)", "When", "Late by", "Held up by");

@@ -10,7 +10,7 @@ import com.hypixel.hytale.protocol.io.PacketStatsRecorder;
 import com.hypixel.hytale.server.core.HytaleServer;
 import com.hypixel.hytale.server.core.io.PacketHandler;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
@@ -49,8 +49,9 @@ import java.util.logging.Level;
 /**
  * The always-on profiler. It costs well under 1% because it mostly reads numbers Hytale already
  * keeps: each world's tick length and each ECS system's time per tick. On top of that one daemon
- * thread looks at what each world thread and the shared scheduler thread are running about 20
+ * thread looks at what each world thread and a shared scheduler worker are running about 20
  * times a second, and tells which plugin it is from the class loader name on each stack frame.
+ * (Before Hytale 0.8 the scheduler was one thread; since 0.8 it is a pool of virtual threads.)
  * <p>
  * When a tick runs past {@code LagSpikeMs} it looks every 5 ms instead until the tick ends, and
  * saves that as a spike. It slows its own sampling down if sampling ever costs over 0.5%.
@@ -127,11 +128,13 @@ public final class Profiler {
 
     public void start() {
         running = true;
-        // The probe both finds the scheduler thread and measures how late its tasks run.
+        // The probe both finds the scheduler thread and measures how late its tasks run. Since Hytale 0.8 the shared
+        // scheduler is a pool of virtual threads (Scheduler.MaxThreads, 256 by default), so the lane follows the
+        // worker the probe last ran on: lateness is the pool's, busy time and owners are one worker's at a time.
         long start = System.nanoTime();
         long period = scheduler.intervalNs;
         long[] n = {0};
-        probe = HytaleServer.SCHEDULED_EXECUTOR.scheduleAtFixedRate(() -> { // scheduler-ok: measures that thread, no IO
+        probe = HytaleServer.get().getTaskScheduler().scheduleAtFixedRate(() -> { // scheduler-ok: measures that pool, no IO
             long now = System.nanoTime();
             n[0]++;
             scheduler.thread = Thread.currentThread();
@@ -399,16 +402,19 @@ public final class Profiler {
         return null;
     }
 
+    /** Hytale 0.8's per-plugin task registry wraps each task; its frames say nothing about which task it is. */
+    private static final String TASK_REGISTRY = "com.hypixel.hytale.server.core.task.TaskRegistry";
+
     /**
      * The task the scheduler is running, told apart by its run method: the first frame above
-     * ScheduledFutureTask.run that isn't the JDK, as {@code Class.method \t loader}.
+     * ScheduledFutureTask.run that isn't the JDK or Hytale's task registry wrapper, as {@code Class.method \t loader}.
      */
     private static String taskOf(StackTraceElement[] stack) {
         for (int i = stack.length - 1; i >= 0; i--) {
             if (stack[i].getClassName().endsWith("ScheduledFutureTask") && stack[i].getMethodName().equals("run")) {
                 for (int j = i - 1; j >= 0; j--) {
                     String c = stack[j].getClassName();
-                    if (!c.startsWith("java.") && !c.startsWith("jdk.")) {
+                    if (!c.startsWith("java.") && !c.startsWith("jdk.") && !c.startsWith(TASK_REGISTRY)) {
                         String loader = stack[j].getClassLoaderName();
                         return shortName(c) + "." + stack[j].getMethodName() + (loader == null ? "" : "\t" + loader);
                     }
@@ -652,10 +658,13 @@ public final class Profiler {
         onMinute.accept(m);
     }
 
-    /** NPCs in a world, on the world's thread; -1 when the NPC module isn't there. */
+    /**
+     * NPCs in a world, on the world's thread; -1 when the NPC module isn't there. Since Hytale 0.8 an NPC's state is
+     * its {@code NPCComponent}; the old {@code NPCEntity} is still added to each one but is marked for removal.
+     */
     private static int countNpcs(World w) {
         try {
-            return w.getEntityStore().getStore().getEntityCountFor(NPCEntity.getComponentType());
+            return w.getEntityStore().getStore().getEntityCountFor(NPCComponent.getComponentType());
         } catch (RuntimeException | LinkageError e) {
             return -1;
         }

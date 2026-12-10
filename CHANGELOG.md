@@ -3,6 +3,19 @@
 Every Hycon release, newest first. Downloads are on the [releases page](https://github.com/Croc3ll/Hycon/releases).
 "API" is the plugin API in `hycon-api.jar`, only for developers whose plugins add tabs to Hycon.
 
+## 0.2.9 (2026-12-10)
+For Hytale 0.8. **Needs a 0.8 server** (`>=0.8.0 <0.9.0`); stay on 0.2.8 for a 0.7 server. No new features and no API
+change: `hycon-api.jar` is the same as 0.2.8's.
+- **Timers**: 0.8 removed the server's single scheduler thread. Hycon's timers (samples, saves, config reload, the
+  panel's stop and scheduled restarts) run on 0.8's shared timer pool and still hand their work to Hycon's own thread.
+- **Performance tab**: 0.8's shared scheduler is a pool of threads (`Scheduler.MaxThreads`, 256 by default), so one
+  slow task no longer holds up the others. Late scheduler tasks still show, but the scheduler's busy share and
+  owners come from one of its threads at a time, so they read lower than on 0.7. Tasks a plugin schedules through
+  0.8's task registry are still told apart by their own run method. The NPC count uses 0.8's NPC component.
+- **Activity map**: a block broken, placed or used on a chunk grid other than the world's main one (new in 0.8, e.g.
+  attached to an entity) still counts, but gets no map marker, as its position isn't a world map position.
+- `tools/diag.py lint` checks timers on 0.8's `getTaskScheduler()`.
+
 ## 0.2.8 (2026-12-03)
 Performance. No new features and no API change.
 - **Less disk work on the game thread**: a joining player's activity file is read off the game thread. Player kills
