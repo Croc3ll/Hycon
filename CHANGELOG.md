@@ -66,8 +66,8 @@ Performance. No new features and no API change.
   parts (the account store, the debug dump), wipe the panel's tabs or replace another plugin's tab. It is not a
   sandbox: install only plugins you trust.
 - **Account changes need your OK**: a plugin can only set panel account levels or lock accounts once you add it to
-  the new `AccountPlugins` in `hycon.json`. **Action needed for PrisonCore's staff sync**: add
-  `"AccountPlugins": ["PrisonCore:PrisonCore"]`. Until then in-game staff changes don't reach the panel (your
+  the new `AccountPlugins` in `hycon.json`. **Action needed if a plugin syncs your staff**: add it, e.g.
+  `"AccountPlugins": ["MyGroup:MyPlugin"]`. Until then in-game staff changes don't reach the panel (your
   changes in the panel still reach the game), and the server log says what to add.
 - **For plugin developers**: a tab, profile section, risk source or block source id belongs to the plugin that
   registered it first. Another plugin's `register` throws `SecurityException` (0.2.5 ignores it instead) and its
@@ -78,7 +78,7 @@ Performance. No new features and no API change.
 - **Lock an account**: Accounts → **Lock** keeps an account and its level but stops it logging in (and logs it out)
   until an owner clicks **Unlock**. The last owner that can log in can't be locked.
 - **In-game staff in step** (API 17): a plugin can read and set an account's level and lock it, and hears when an
-  owner changes one. PrisonCore uses it to keep staff accounts in step with its helper, mod and admin groups (an
+  owner changes one. A plugin can use it to keep staff accounts in step with its own staff groups (an
   account named after the player); see the guide's "Staff accounts". Owner accounts are never changed by a plugin.
 
 ## 0.2.2 (2026-11-21)
@@ -222,7 +222,7 @@ Cloudflare Tunnel and proxies on the same machine or a private network need no c
   world or a long freeze. New settings `Profiler`, `LagSpikeMs`, `LagAlertPercent`, `LagWebhook`.
 
 ## 0.1.33 (2026-11-16)
-- Much more of the panel is translated: the AntiCheat, Prison, Arena, Economy Guard, Permissions and Referral tabs,
+- Much more of the panel is translated: tabs added by other plugins,
   sentences with numbers or names in them, server messages, and confirm boxes.
 
 ## 0.1.32 (2026-11-16)
